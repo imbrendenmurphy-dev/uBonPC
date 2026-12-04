@@ -349,6 +349,7 @@ Use `ubemu.exe` instead of writing a new harness (no more per-game Python models
 ```
 ubemu.exe script.txt                     run a script
 ubemu.exe -e "disk GAME.DS8; typeat A> game\r; seconds 30; screen s.png both"
+ubemu.exe -i                             commands from standard input, a "." line after each line done (for bots)
 ubemu.exe GAME.DS8 [fields] [out.png]    quick look: boot the disk, run, screenshot
 ubemu.exe GAME.COM [fields] [out.png]    make a CP/M boot disk for the .COM, boot, type its name, run, screenshot
 ```
@@ -397,6 +398,7 @@ for the real time), so runs repeat exactly.
 | `screen FILE [scale] [colour\|mono\|both] [monitor\|picture\|raster] [native]` | screenshot; `native` = don't double the lines |
 | `shots PREFIX COUNT [every]` | a screenshot every so many fields |
 | `text` | the screen RAM as text (using the CRTC geometry) |
+| `snap NAME`, `restore NAME`, `snapclear` | in-memory save states of the whole machine (disks included), for bots that try something and go back; about 2 MB each |
 | `regs`, `crtc`, `fdc`, `rtc`, `field` | CPU, CRTC (registers, geometry, picture Hz, ports), FDC, clock, counters |
 | `crtclog FILE` … `crtclogend` | every CRTC register write as `field line char Rn=VV` |
 | `peek A [n]`, `peekb BLOCK A [n]`, `peekw A`, `dis A [n]` | memory, a bank block, a disassembly |
@@ -431,7 +433,7 @@ settings. Other options: `--model ID`, `--frame monitor|picture|raster`, `--moni
 - `src\Mouse.cs`: the serial mouse.
 - `src\Fdc.cs` and `src\Disk.cs`: the WD2793, the disk images and the CP/M disk builder.
 - `src\Trace.cs` and `src\Vis.cs`: the visualiser.
-- `src\Headless.cs`: `ubemu`.
+- `src\Headless.cs`: `ubemu`. `src\DeepState.cs`: its save states (`snap`, `restore`).
 - `src\MainForm.cs` and `src\WinIO.cs`: the window, waveOut audio, joysticks, GDI display.
 - `src\SdlApp.cs` and `src\Sdl.cs`: the Linux and macOS front end on SDL2.
 - `src\Bezel.cs`: the full-screen microbee MONITOR bezel. `src\Portable.cs`: PNG writing and file names on any platform.

@@ -14,6 +14,7 @@ public sealed class Headless
     readonly Dictionary<string, int> sym = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
     bool booted = false;
     string baseDir = ".";
+    readonly Dictionary<string, object> snaps = new Dictionary<string, object>();
 
     bool crashCheck = false, crashed = false;
     int[] ringPc = new int[4096]; int ringPos = 0; bool ringOn;
@@ -216,6 +217,17 @@ public sealed class Headless
         if (!configCmds.Contains(cmd)) Boot();
         switch (cmd)
         {
+            // ---- save states in memory (for bots: try something, go back)
+            case "snap": snaps[a1] = DeepState.Snap(m); Console.WriteLine("snap {0} at field {1}", a1, m.Frames); break;
+            case "restore":
+                {
+                    object s;
+                    if (!snaps.TryGetValue(a1, out s)) { Console.Error.WriteLine("no snap " + a1); return false; }
+                    DeepState.Restore(m, s);
+                    Console.WriteLine("restore {0}: field {1}", a1, m.Frames);
+                }
+                break;
+            case "snapclear": snaps.Clear(); GC.Collect(); break;
             // ---- configuration
             case "model": case "machine":
                 {
@@ -558,6 +570,19 @@ public sealed class Headless
         return true;
     }
 
+    // -i: commands from standard input; a line with just "." is written when each input line has been done
+    static IEnumerable<string> StdinLines()
+    {
+        Console.Out.Flush();
+        string ln;
+        while ((ln = Console.In.ReadLine()) != null)
+        {
+            foreach (var part in ln.Split(';')) yield return part;
+            yield return "#";       // (skipped) - asked for once every part has run
+            Console.Out.WriteLine("."); Console.Out.Flush();
+        }
+    }
+
     public static int Main(string[] args)
     {
         if (args.Length < 1)
@@ -566,9 +591,11 @@ public sealed class Headless
             Console.Error.WriteLine("ubemu -e \"cmd; cmd; ...\"          run commands given inline");
             Console.Error.WriteLine("ubemu DISK.DS80 [fields] [out.png]   boot a disk, run, screenshot");
             Console.Error.WriteLine("ubemu GAME.COM [fields] [out.png]    run a CP/M program on a made-up boot disk");
+            Console.Error.WriteLine("ubemu -i                          commands from standard input (for bots)");
             return 1;
         }
         var h = new Headless();
+        if (args[0] == "-i") return h.RunLines(StdinLines());
         if (args[0] == "-e") return h.RunLines(string.Join(" ", args, 1, args.Length - 1).Split(';'));
         if (BeeDisk.IsDiskName(args[0]) || args[0].EndsWith(".com", StringComparison.OrdinalIgnoreCase))
         {

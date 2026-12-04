@@ -7,7 +7,7 @@ setlocal
 cd /d "%~dp0"
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
-set CORE=src\Z80.cs src\Z80Dis.cs src\Font6847.cs src\Portable.cs src\Chips.cs src\Disk.cs src\Fdc.cs src\Mouse.cs src\DiskSound.cs src\Video.cs src\Bee.cs src\Trace.cs src\Vis.cs src\Bezel.cs src\Headless.cs
+set CORE=src\Z80.cs src\Z80Dis.cs src\Font6847.cs src\Portable.cs src\Chips.cs src\Disk.cs src\Fdc.cs src\Mouse.cs src\DiskSound.cs src\Video.cs src\Bee.cs src\Trace.cs src\Vis.cs src\Bezel.cs src\DeepState.cs src\Headless.cs
 set REFS=-r:System.Drawing.dll -r:System.Windows.Forms.dll
 
 "%CSC%" -nologo -optimize+ -target:exe -out:ubemu.exe -main:Headless %CORE%
