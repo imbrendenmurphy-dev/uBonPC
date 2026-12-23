@@ -344,12 +344,14 @@ public sealed class BeeMachine
 
     // ---- video RAM wait states: the Premium holds the CPU while a line's picture is drawn
     public bool VramWait = true;
+    public double VramSlip; double slipAcc;   // test aid: extra T (may be a fraction) on every video access, so code that relies on exact copy timing drifts as on real boards
     public long WaitT, WaitTField, WaitAccesses;
     void VideoAccess()
     {
         Video.CatchUp(AccT);
         if (!VramWait) return;
         int w = Video.WaitFor();
+        if (VramSlip > 0) { slipAcc += VramSlip; int e = (int)slipAcc; slipAcc -= e; w += e; }
         if (w <= 0) return;
         if (Tr != null) Tr.Wait(AccT, w);
         Cpu.Cyc += w; WaitT += w; WaitTField += w; WaitAccesses++;
@@ -410,7 +412,7 @@ public sealed class BeeMachine
             case 0x03: return 0xFF;
             case 0x07: if (Model.Rtc) return Rtc.ReadData(t); break;
             case 0x08: return Port08;
-            case 0x09: return 0xFF;
+            case 0x09: Video.CatchUp(t); Video.ClockSelect((port & 0x100) != 0); return 0xFF;
             case 0x0A: NetBank = (port >> 8) & 3; return 0xFF;    // reading 0Ah with A8-A9 picks the network ROM's 4K half
             case 0x0C: Video.CatchUp(t); return Video.Status();
             case 0x0D: Video.CatchUp(t); return Video.ReadData();

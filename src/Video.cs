@@ -14,7 +14,7 @@
 // address (R18/R19 + a dummy access to R31).
 using System;
 
-public enum DotClock { Auto, Mhz13_5, Mhz6_75 }
+public enum DotClock { Auto, Mhz13_5, Mhz6_75, Port9 }
 
 public sealed class BeeVideo
 {
@@ -87,7 +87,7 @@ public sealed class BeeVideo
 
     public void Reset(long t)
     {
-        Array.Clear(R, 0, 32); Sel = 0;
+        Array.Clear(R, 0, 32); Sel = 0; Clk40 = false;
         // standard 64 x 16 Microbee timing until software programs the CRTC
         int[] init = { 0x6B, 0x40, 0x51, 0x37, 0x12, 0x09, 0x10, 0x12, 0x48, 0x0F, 0x20, 0x0F, 0x00, 0x00, 0x00, 0x00 };
         for (int i = 0; i < 16; i++) R[i] = init[i];
@@ -109,8 +109,11 @@ public sealed class BeeVideo
     public int LineT { get { return LineChars * CharT; } }
     public int DotsPerChar { get { return CharT * 4; } }
 
+    public bool Clk40;                    // what the last IN from port 9 asked for: A8 high = the 40-column clock
+    public void ClockSelect(bool forty) { Clk40 = forty; if (Clock == DotClock.Port9) UpdateCharT(); }
     void UpdateCharT()
     {
+        if (Clock == DotClock.Port9) { CharT = Clk40 ? 4 : 2; return; }
         if (Clock == DotClock.Mhz13_5) CharT = 2;
         else if (Clock == DotClock.Mhz6_75) CharT = 4;
         else CharT = R[0] + 1 <= 64 ? 4 : 2;      // auto: a 54-character total (40-column timing) only makes a 15.6 kHz line at 6.75 MHz

@@ -368,7 +368,9 @@ for the real time), so runs repeat exactly.
 | `fastdisk off` | a real 300 rpm drive (default: no rotational delay) |
 | `disksound on [VOLUME]` | floppy drive sounds in the audio and `wav` recordings (VOLUME 1.0 = normal) |
 | `vramwait off` | no video RAM wait states |
-| `dotclock auto\|13.5\|6.75` | the 6545 dot clock |
+| `vramslip N` | N extra T on every video RAM access (default 0). A real Premium Plus drifts when a program copies to video RAM during the picture, by an amount nobody has measured; run anything that does that and also times 6545 writes with `vramslip 0.1` to `1` too |
+| `pb7 vsync\|rtc\|high` | what drives PIO B7 (after `model`): VSYNC (the Premium Plus default), the RTC's IRQ, or nothing. Some real Premium Plus boards give no VSYNC interrupt there, so test a game with `pb7 rtc` too |
+| `dotclock auto\|13.5\|6.75\|port` | the 6545 dot clock. `port`: 13.5 MHz until the program selects the 40-column clock (`IN A,(9)` with A = 1), as a real Premium Plus: a 40-column program that forgets it shows its picture four times there (seen on a real machine, Dec 2026) but looks right with `auto`. **Test 40-column programs with `port`** |
 | `colour off`, `halfint off` | no colour board; no half intensity on the mono output |
 | `mono green\|amber\|white`, `palette rgbi` | the mono monitor for screenshots; dark yellow instead of brown |
 | `sym FILE` | symbols, so addresses can be names in other commands |
@@ -406,6 +408,7 @@ for the real time), so runs repeat exactly.
 | `diskdir [DRIVE]`, `disksave [DRIVE] [FILE]`, `diskeject DRIVE`, `diskprotect DRIVE on\|off` | the CP/M directory of a DS80 disk; write an image out; eject; write-protect (DRIVE = A–D, A:–D: or 1–4) |
 | `wav FILE` … `wavend` | speaker audio, 44.1 kHz |
 | `waits`, `waitreset` | video RAM wait T-states |
+| `clock` | T-states since power-on (subtract two to time a stretch of code between `until`s) |
 | `tmark ADDR` + `tstats` | fields per frame, from writes to ADDR |
 | `prof 1` … `profsave FILE` | T-states per symbol |
 | `minsp`, `stack LO HI`, `watch LO [HI]`, `ring on` / `ring FILE` | stack low-water mark; log writes (with beam line and character); the last 4096 PCs |

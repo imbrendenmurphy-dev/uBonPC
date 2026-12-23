@@ -193,7 +193,7 @@ public sealed class Headless
         }
     }
 
-    static readonly HashSet<string> configCmds = new HashSet<string> { "model", "machine", "rom", "romdir", "sym", "quiet", "crash", "stack", "print", "watch", "ring", "disk", "diskeject", "diskprotect", "colour", "color", "halfint", "dotclock", "vramwait", "fastdisk", "disksound", "mousemode", "mouseinv", "mono", "palette", "vis" };
+    static readonly HashSet<string> configCmds = new HashSet<string> { "model", "machine", "rom", "romdir", "sym", "quiet", "crash", "stack", "print", "watch", "ring", "disk", "diskeject", "diskprotect", "colour", "color", "halfint", "dotclock", "vramwait", "vramslip", "fastdisk", "disksound", "mousemode", "mouseinv", "mono", "palette", "vis", "pb7" };
 
     BeeMachine.View ParseView(string s, BeeMachine.View def) { s = s.ToLowerInvariant(); return s == "mono" ? BeeMachine.View.Mono : s == "both" ? BeeMachine.View.Both : s == "colour" || s == "color" ? BeeMachine.View.Colour : def; }
 
@@ -242,12 +242,20 @@ public sealed class Headless
             case "halfint": m.HalfIntensity = a1 != "off" && a1 != "0"; break;
             case "mono": monoTint = Array.IndexOf(BeeVideo.MonoNames, a1.ToLowerInvariant()); if (monoTint < 0) monoTint = 1; break;
             case "palette": brown = a1.ToLowerInvariant() != "rgbi"; break;
-            case "dotclock": m.Video.SetClock(a1.StartsWith("13") ? DotClock.Mhz13_5 : a1.StartsWith("6") ? DotClock.Mhz6_75 : DotClock.Auto); break;
+            case "dotclock": m.Video.SetClock(a1.StartsWith("p") ? DotClock.Port9 : a1.StartsWith("13") ? DotClock.Mhz13_5 : a1.StartsWith("6") ? DotClock.Mhz6_75 : DotClock.Auto); break;
             case "fastdisk": m.Fdc.Fast = a1 != "off" && a1 != "0"; break;
             case "disksound": m.DiskSnd.On = a1 != "off" && a1 != "0"; if (a2 != "") m.DiskSnd.Volume = double.Parse(a2, System.Globalization.CultureInfo.InvariantCulture); break;
             case "mousemode": { int i = Array.IndexOf(BeeMouse.ModeNames, a1.ToLowerInvariant()); if (i < 0) { Console.Error.WriteLine("mousemode off|cts|rx|clocked"); return false; } m.Mouse.Mode = (MouseMode)i; } break;
             case "mouseinv": m.Mouse.Invert = a1 != "off" && a1 != "0"; break;
             case "vramwait": m.VramWait = a1 != "off" && a1 != "0"; break;
+            case "vramslip": m.VramSlip = double.Parse(a1, System.Globalization.CultureInfo.InvariantCulture); break;
+            case "pb7":     // what drives PIO B7: vsync (the Premium Plus default), rtc (the RTC's IRQ), high (nothing)
+                {
+                    string v = a1.ToLowerInvariant(); if (v == "high") v = "pup";
+                    if (v != "vsync" && v != "rtc" && v != "pup") { Console.Error.WriteLine("pb7 vsync|rtc|high"); return false; }
+                    m.Model.PioB7 = v; Console.WriteLine("PIO B7: " + (v == "pup" ? "held high" : v));
+                }
+                break;
             case "sym": LoadSym(rest); break;
             case "quiet": m.Quiet = true; break;
             case "crash": crashCheck = true; break;
@@ -390,6 +398,7 @@ public sealed class Headless
             case "wav": WavStart(rest); break;
             case "wavend": WavEnd(); break;
             case "waits": Console.WriteLine("video waits {0} T in {1} accesses; last field {2} T", m.WaitT, m.WaitAccesses, m.LastFieldWait); break;
+            case "clock": Console.WriteLine("clock {0} T", m.NowT); break;
             case "waitreset": m.WaitT = m.WaitAccesses = 0; break;
             case "fdc":
                 {
