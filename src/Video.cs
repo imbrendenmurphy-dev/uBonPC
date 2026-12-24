@@ -14,7 +14,9 @@
 // address (R18/R19 + a dummy access to R31).
 using System;
 
-public enum DotClock { Auto, Mhz13_5, Mhz6_75, Port9 }
+// Auto: as the model does it (the Premium Plus: Port9; the others: Guess). Port9: 13.5 MHz until the program reads
+// port 9 with A8 high, as a real Premium Plus. Guess: 6.75 MHz whenever R0 gives a 40-column line.
+public enum DotClock { Auto, Mhz13_5, Mhz6_75, Port9, Guess }
 
 public sealed class BeeVideo
 {
@@ -110,10 +112,12 @@ public sealed class BeeVideo
     public int DotsPerChar { get { return CharT * 4; } }
 
     public bool Clk40;                    // what the last IN from port 9 asked for: A8 high = the 40-column clock
-    public void ClockSelect(bool forty) { Clk40 = forty; if (Clock == DotClock.Port9) UpdateCharT(); }
+    public void ClockSelect(bool forty) { Clk40 = forty; if (ClockFromPort) UpdateCharT(); }
+    /// <summary>True when port 9 picks the dot clock: the Port9 setting, or Auto on a model that works that way.</summary>
+    public bool ClockFromPort { get { return Clock == DotClock.Port9 || (Clock == DotClock.Auto && m.Model.ClockPort9); } }
     void UpdateCharT()
     {
-        if (Clock == DotClock.Port9) { CharT = Clk40 ? 4 : 2; return; }
+        if (ClockFromPort) { CharT = Clk40 ? 4 : 2; return; }
         if (Clock == DotClock.Mhz13_5) CharT = 2;
         else if (Clock == DotClock.Mhz6_75) CharT = 4;
         else CharT = R[0] + 1 <= 64 ? 4 : 2;      // auto: a 54-character total (40-column timing) only makes a 15.6 kHz line at 6.75 MHz

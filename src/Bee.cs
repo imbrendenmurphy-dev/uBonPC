@@ -10,12 +10,13 @@ public sealed class BeeModel
 {
     public string Id, Name; public int RamK; public bool Premium, Colour, Dram, Rtc, Fdc, NewKb; public int PcgBanks;
     public string Rom1, PioB7 = "pup"; public bool RomModel, Sram56;
+    public bool ClockPort9;     // the 40-column dot clock is picked by reading port 9 (A8 high), as on a real Premium Plus
     public BeeModel(string id, string name, int ram, bool prem, bool col, int pcg, bool dram, bool rtc, bool fdc, string rom, string b7)
     { Id = id; Name = name; RamK = ram; Premium = prem; Colour = col; PcgBanks = pcg; Dram = dram; Rtc = rtc; Fdc = fdc; Rom1 = rom; PioB7 = b7; }
 
     public static readonly BeeModel[] All = {
         // PIO B7 is the frame signal on the Premium Plus: Empires' MOUSE.COM sees it toggling on the real machine
-        new BeeModel("pp",     "Premium Plus (1 MB, 32K PCG)",       1024, true,  true,  16, true,  true,  true,  "pp.bin",   "vsync"),   // its own ROM (BN60 2.03 rebuilt, 2012); falls back to bn60.rom
+        new BeeModel("pp",     "Premium Plus (1 MB, 32K PCG)",       1024, true,  true,  16, true,  true,  true,  "pp.bin",   "vsync") { ClockPort9 = true },   // its own ROM (BN60 2.03 rebuilt, 2012); falls back to bn60.rom
         new BeeModel("p512k",  "Premium 512K",                         512, true,  true,  16, true,  true,  true,  "bn60.rom", "rtc"),
         new BeeModel("p256k",  "Premium 256K",                         256, true,  true,  16, true,  true,  true,  "bn60.rom", "rtc"),
         new BeeModel("p128k",  "Premium 128K",                         128, true,  true,   8, true,  false, true,  "bn60.rom", "pup"),
@@ -344,6 +345,10 @@ public sealed class BeeMachine
 
     // ---- video RAM wait states: the Premium holds the CPU while a line's picture is drawn
     public bool VramWait = true;
+    // what drives PIO B7: the model's own wiring ("vsync", "rtc" or "pup" for held high), unless overridden here
+    // (some real Premium Plus boards give no VSYNC interrupt there)
+    public string PioB7Override;
+    public string PioB7 { get { return PioB7Override ?? Model.PioB7; } }
     public double VramSlip; double slipAcc;   // test aid: extra T (may be a fraction) on every video access, so code that relies on exact copy timing drifts as on real boards
     public long WaitT, WaitTField, WaitAccesses;
     void VideoAccess()
@@ -480,7 +485,7 @@ public sealed class BeeMachine
         int pins = 0x08;                                   // CTS held high (low = a mouse is plugged in)
         if (Mouse.On) { int mk; int mp = Mouse.Pins(Cpu.Cyc - 3, out mk); pins = (pins & ~mk) | mp; }
         if (newKbStrobe) pins |= 0x02;
-        switch (Model.PioB7)
+        switch (PioB7)
         {
             case "rtc": if (Rtc.Irq) pins |= 0x80; break;
             case "vsync": if (Video.VSync) pins |= 0x80; break;
@@ -489,7 +494,7 @@ public sealed class BeeMachine
         return Pio.B.Pins(pins);
     }
 
-    public void VsyncChanged(bool on) { if (Model.PioB7 == "vsync") UpdateInt(); }
+    public void VsyncChanged(bool on) { if (PioB7 == "vsync") UpdateInt(); }
 
     void UpdateInt()
     {
@@ -738,7 +743,7 @@ public sealed class BeeMachine
     {
         if (Tr != null) Tr.PioSample(PioBPins(), Pio.A.Pins(Joy), Cpu.IntLine);
         if (Model.Rtc && now - lastRtc > 2000) { Rtc.Sync(now); lastRtc = now; UpdateInt(); }
-        else if (Model.PioB7 == "vsync") UpdateInt();
+        else if (PioB7 == "vsync") UpdateInt();
         long len = now - FieldStartT;
         bool pic = Video.PictureDone;
         if ((pic && len >= 20000) || len >= 160000)

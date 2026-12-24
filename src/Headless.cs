@@ -242,7 +242,7 @@ public sealed class Headless
             case "halfint": m.HalfIntensity = a1 != "off" && a1 != "0"; break;
             case "mono": monoTint = Array.IndexOf(BeeVideo.MonoNames, a1.ToLowerInvariant()); if (monoTint < 0) monoTint = 1; break;
             case "palette": brown = a1.ToLowerInvariant() != "rgbi"; break;
-            case "dotclock": m.Video.SetClock(a1.StartsWith("p") ? DotClock.Port9 : a1.StartsWith("13") ? DotClock.Mhz13_5 : a1.StartsWith("6") ? DotClock.Mhz6_75 : DotClock.Auto); break;
+            case "dotclock": m.Video.SetClock(a1.StartsWith("p") ? DotClock.Port9 : a1.StartsWith("g") ? DotClock.Guess : a1.StartsWith("13") ? DotClock.Mhz13_5 : a1.StartsWith("6") ? DotClock.Mhz6_75 : DotClock.Auto); break;
             case "fastdisk": m.Fdc.Fast = a1 != "off" && a1 != "0"; break;
             case "disksound": m.DiskSnd.On = a1 != "off" && a1 != "0"; if (a2 != "") m.DiskSnd.Volume = double.Parse(a2, System.Globalization.CultureInfo.InvariantCulture); break;
             case "mousemode": { int i = Array.IndexOf(BeeMouse.ModeNames, a1.ToLowerInvariant()); if (i < 0) { Console.Error.WriteLine("mousemode off|cts|rx|clocked"); return false; } m.Mouse.Mode = (MouseMode)i; } break;
@@ -253,7 +253,7 @@ public sealed class Headless
                 {
                     string v = a1.ToLowerInvariant(); if (v == "high") v = "pup";
                     if (v != "vsync" && v != "rtc" && v != "pup") { Console.Error.WriteLine("pb7 vsync|rtc|high"); return false; }
-                    m.Model.PioB7 = v; Console.WriteLine("PIO B7: " + (v == "pup" ? "held high" : v));
+                    m.PioB7Override = v; Console.WriteLine("PIO B7: " + (v == "pup" ? "held high" : v));
                 }
                 break;
             case "sym": LoadSym(rest); break;

@@ -176,6 +176,9 @@ public sealed class MainForm : Form
             else if (a == "--monitor") { int t = Array.IndexOf(BeeVideo.MonoNames, v.ToLowerInvariant()); if (t >= 0) monoTint = t; i++; }
             else if (a == "--vis") visOn = true;
             else if (a == "--disksound") m.DiskSnd.On = true;
+            else if (a == "--dotclock") { v = v.ToLowerInvariant(); m.Video.SetClock(v.StartsWith("p") ? DotClock.Port9 : v.StartsWith("g") ? DotClock.Guess : v.StartsWith("13") ? DotClock.Mhz13_5 : v.StartsWith("6") ? DotClock.Mhz6_75 : DotClock.Auto); i++; }
+            else if (a == "--pb7") { v = v.ToLowerInvariant(); if (v == "high") v = "pup"; m.PioB7Override = v == "vsync" || v == "rtc" || v == "pup" ? v : null; i++; }
+            else if (a == "--vramslip") { double sl; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out sl)) m.VramSlip = Math.Max(0, Math.Min(4, sl)); i++; }
             else if (a == "--mute") muteArg = true;
             else if (a == "--vispage") { visOn = true; vis.Page = v.ToLowerInvariant().StartsWith("r") || v == "2" ? 1 : 0; i++; }
             else if (a == "--no-settings") { }
@@ -189,9 +192,12 @@ public sealed class MainForm : Form
 
     // ------------------------------------------------------------------ menus
     ToolStripMenuItem miVis, miInteger, miStatus, miFull, miArrowsJoy, miArrowsCursor, miPause, miWarp, miMute, miJoyList, miWriteBack,
-        miColourBoard, miFastDisk, miDiskSound, miHalf, miWait, miAspect, miBrown, miRgbi, miClkAuto, miClk13, miClk6, miViewC, miViewM, miViewB, miFrMon, miFrPic, miFrRas;
+        miColourBoard, miFastDisk, miDiskSound, miHalf, miWait, miAspect, miBrown, miRgbi, miClkAuto, miClk13, miClk6, miClkPort, miClkGuess, miViewC, miViewM, miViewB, miFrMon, miFrPic, miFrRas;
     readonly List<ToolStripMenuItem> miModels = new List<ToolStripMenuItem>(), miTints = new List<ToolStripMenuItem>();
     ToolStripMenuItem miVisPage;
+    readonly ToolStripMenuItem[] miB7 = new ToolStripMenuItem[4];
+    static readonly double[] SlipSteps = { 0, 0.1, 0.25, 0.5, 1 };
+    readonly ToolStripMenuItem[] miSlip = new ToolStripMenuItem[5];
     ToolStripMenuItem[] miDiskEject = new ToolStripMenuItem[BeeFdc.DRIVES], miDiskProt = new ToolStripMenuItem[BeeFdc.DRIVES], miDiskDir = new ToolStripMenuItem[BeeFdc.DRIVES], miDrive = new ToolStripMenuItem[BeeFdc.DRIVES], miScale = new ToolStripMenuItem[5], miCells = new ToolStripMenuItem[3];
     bool diskWriteBack = true;
     ToolStripMenuItem[] miMouse = new ToolStripMenuItem[4]; ToolStripMenuItem miMouseInv;
@@ -255,11 +261,26 @@ public sealed class MainForm : Form
         miColourBoard = Item("Colour board fitted", Keys.None, (s, e) => cmds.Enqueue(() => { m.Colour = !m.Colour; ShowMessage(m.Colour ? "Colour board fitted" : "No colour board"); }));
         miWait = Item("Video RAM wait states (CPU held while the picture is drawn)", Keys.None, (s, e) => cmds.Enqueue(() => { m.VramWait = !m.VramWait; ShowMessage(m.VramWait ? "Video RAM wait states on" : "Video RAM wait states off (faster than the real machine)"); }));
         var clk = new ToolStripMenuItem("6545 dot clock");
-        miClkAuto = Item("Auto (6.75 MHz when R0 gives a 40-column line)", Keys.None, (s, e) => cmds.Enqueue(() => m.Video.SetClock(DotClock.Auto)));
+        miClkAuto = Item("Auto: as the model does it (Premium Plus: port 9; others: guessed from R0)", Keys.None, (s, e) => cmds.Enqueue(() => m.Video.SetClock(DotClock.Auto)));
+        miClkPort = Item("Port 9: 40-column clock only when the program asks (IN A,(9) with A = 1), as a real Premium Plus", Keys.None, (s, e) => cmds.Enqueue(() => m.Video.SetClock(DotClock.Port9)));
+        miClkGuess = Item("Guess: 6.75 MHz whenever R0 gives a 40-column line", Keys.None, (s, e) => cmds.Enqueue(() => m.Video.SetClock(DotClock.Guess)));
         miClk13 = Item("13.5 MHz always", Keys.None, (s, e) => cmds.Enqueue(() => m.Video.SetClock(DotClock.Mhz13_5)));
         miClk6 = Item("6.75 MHz always", Keys.None, (s, e) => cmds.Enqueue(() => m.Video.SetClock(DotClock.Mhz6_75)));
-        clk.DropDownItems.AddRange(new ToolStripItem[] { miClkAuto, miClk13, miClk6 });
-        mach.DropDownItems.AddRange(new ToolStripItem[] { miColourBoard, miWait, clk, new ToolStripSeparator() });
+        clk.DropDownItems.AddRange(new ToolStripItem[] { miClkAuto, miClkPort, miClkGuess, miClk13, miClk6 });
+        // what drives PIO B7: some real Premium Plus boards give no VSYNC interrupt there
+        var b7 = new ToolStripMenuItem("PIO B7 interrupt");
+        string[] b7v = { null, "vsync", "rtc", "pup" };
+        string[] b7n = { "As the model is wired (Premium Plus: VSYNC)", "VSYNC (the frame signal)", "The real-time clock's IRQ", "Held high (no interrupt there)" };
+        for (int i = 0; i < 4; i++) { string v = b7v[i]; miB7[i] = Item(b7n[i], Keys.None, (s, e) => Reconfigure(() => m.PioB7Override = v)); b7.DropDownItems.Add(miB7[i]); }
+        // a test aid: real boards drift when a program copies to video RAM during the picture, by an unmeasured amount
+        var slip = new ToolStripMenuItem("Video RAM timing slip (test aid)");
+        for (int i = 0; i < SlipSteps.Length; i++)
+        {
+            double v = SlipSteps[i];
+            miSlip[i] = Item(v == 0 ? "None (exact timing)" : "+" + v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " T on every video RAM access", Keys.None, (s, e) => cmds.Enqueue(() => { m.VramSlip = v; ShowMessage(v == 0 ? "Video RAM timing exact" : "Video RAM timing slip: +" + v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " T per access, as a real board can drift"); }));
+            slip.DropDownItems.Add(miSlip[i]);
+        }
+        mach.DropDownItems.AddRange(new ToolStripItem[] { miColourBoard, miWait, slip, clk, b7, new ToolStripSeparator() });
         mach.DropDownItems.Add(Item("Power cycle", Keys.Control | Keys.F6, (s, e) => cmds.Enqueue(PowerOnNow)));
         mach.DropDownItems.Add(Item("Reset", Keys.Shift | Keys.F6, (s, e) => cmds.Enqueue(() => { m.Reset(); ShowMessage("Reset"); })));
         miPause = Item("Pause", Keys.F6, (s, e) => { paused = !paused; });
@@ -353,6 +374,9 @@ public sealed class MainForm : Form
         for (int i = 0; i < 3; i++) miTints[i].Checked = monoTint == i;
         miColourBoard.Checked = m.Colour; miHalf.Checked = m.HalfIntensity; miWait.Checked = m.VramWait;
         miClkAuto.Checked = m.Video.Clock == DotClock.Auto; miClk13.Checked = m.Video.Clock == DotClock.Mhz13_5; miClk6.Checked = m.Video.Clock == DotClock.Mhz6_75;
+        miClkPort.Checked = m.Video.Clock == DotClock.Port9; miClkGuess.Checked = m.Video.Clock == DotClock.Guess;
+        string[] b7c = { null, "vsync", "rtc", "pup" }; for (int i = 0; i < 4; i++) miB7[i].Checked = m.PioB7Override == b7c[i];
+        for (int i = 0; i < SlipSteps.Length; i++) miSlip[i].Checked = Math.Abs(m.VramSlip - SlipSteps[i]) < 0.001;
         miViewC.Checked = view == BeeMachine.View.Colour; miViewM.Checked = view == BeeMachine.View.Mono; miViewB.Checked = view == BeeMachine.View.Both;
         miFrMon.Checked = frameMode == BeeMachine.Frame.Monitor; miFrPic.Checked = frameMode == BeeMachine.Frame.Picture; miFrRas.Checked = frameMode == BeeMachine.Frame.Raster;
         miBrown.Checked = brown; miRgbi.Checked = !brown; miAspect.Checked = aspect;
@@ -398,12 +422,17 @@ public sealed class MainForm : Form
             : "Power on: no boot ROM for " + m.Model.Name + " - see roms\\roms.txt");
     }
 
+    static string DotClockName(DotClock c) { return c == DotClock.Port9 ? "port 9" : c == DotClock.Guess ? "guessed from R0" : c == DotClock.Mhz13_5 ? "13.5 MHz" : c == DotClock.Mhz6_75 ? "6.75 MHz" : "auto"; }
+
     string ConfigText()
     {
         string s = m.Model.Name;
         if (!m.HasRom) s += " (no boot ROM)";
         if (m.Colour != m.Model.Colour) s += m.Colour ? " + colour board" : ", no colour";
         if (!m.VramWait) s += ", no video waits";
+        if (m.VramSlip > 0) s += ", video RAM slip +" + m.VramSlip.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " T";
+        if (m.PioB7Override != null) s += ", PIO B7 = " + (m.PioB7Override == "pup" ? "held high" : m.PioB7Override.ToUpperInvariant());
+        if (m.Video.Clock != DotClock.Auto) s += ", dot clock " + DotClockName(m.Video.Clock);
         return s;
     }
 
@@ -951,6 +980,8 @@ public sealed class MainForm : Form
                     case "halfintensity": m.HalfIntensity = v == "1"; break;
                     case "vramwait": m.VramWait = v == "1"; break;
                     case "dotclock": m.Video.SetClock((DotClock)Enum.Parse(typeof(DotClock), v)); break;
+                    case "pb7": m.PioB7Override = v == "vsync" || v == "rtc" || v == "pup" ? v : null; break;
+                    case "vramslip": m.VramSlip = Math.Max(0, Math.Min(4, double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))); break;
                     case "view": view = (BeeMachine.View)Enum.Parse(typeof(BeeMachine.View), v); break;
                     case "frame": frameMode = (BeeMachine.Frame)Enum.Parse(typeof(BeeMachine.Frame), v); break;
                     case "mono": { int t = Array.IndexOf(BeeVideo.MonoNames, v); if (t >= 0) monoTint = t; } break;
@@ -985,7 +1016,7 @@ public sealed class MainForm : Form
         {
             File.WriteAllLines(iniPath, new[] {
                 "model=" + m.Model.Id, "colour=" + (m.Colour ? 1 : 0), "halfintensity=" + (m.HalfIntensity ? 1 : 0), "vramwait=" + (m.VramWait ? 1 : 0),
-                "dotclock=" + m.Video.Clock, "view=" + view, "frame=" + frameMode, "mono=" + BeeVideo.MonoNames[monoTint], "brown=" + (brown ? 1 : 0), "aspect=" + (aspect ? 1 : 0),
+                "dotclock=" + m.Video.Clock, "pb7=" + (m.PioB7Override ?? "model"), "vramslip=" + m.VramSlip.ToString(System.Globalization.CultureInfo.InvariantCulture), "view=" + view, "frame=" + frameMode, "mono=" + BeeVideo.MonoNames[monoTint], "brown=" + (brown ? 1 : 0), "aspect=" + (aspect ? 1 : 0),
                 "diskwriteback=" + (diskWriteBack ? 1 : 0), "fastdisk=" + (m.Fdc.Fast ? 1 : 0), "disksound=" + (m.DiskSnd.On ? 1 : 0), "mouse=" + BeeMouse.ModeNames[(int)m.Mouse.Mode], "mouseinvert=" + (m.Mouse.Invert ? 1 : 0), "scale=" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture), "integerscale=" + (integerScale ? 1 : 0), "bezel=" + (bezelOn ? 1 : 0), "fullscreen=" + (fullscreen ? 1 : 0),
                 "arrowsjoystick=" + (arrowsJoy ? 1 : 0), "muted=" + (muted ? 1 : 0), "visualiser=" + (visOn ? 1 : 0), "cells=" + vis.CellMode, "vispage=" + vis.Page,
                 "lastprogram=" + (lastProgram ?? ""), "lastcom=" + (lastWasCom ? 1 : 0), "lastdir=" + (lastDir ?? "") });

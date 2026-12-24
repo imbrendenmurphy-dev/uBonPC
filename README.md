@@ -142,7 +142,8 @@ There are no menus. The F-keys are the Windows version's, and the menu options a
 - **Alt+M** next model, **Alt+B** bezel, **Alt+I** whole-pixel scaling, **Alt+S** monitor shape, **Alt+T** mono
   colour, **Alt+H** half intensity, **Alt+P** palette, **Alt+R** frame, **Alt+A** arrow keys as joystick,
   **Alt+U** serial mouse, **Alt+N** floppy sounds, **Alt+K** fast disk, **Alt+W** video RAM waits,
-  **Alt+C** visualiser cells, **Alt+Q** quit.
+  **Alt+D** 6545 dot clock, **Alt+V** video RAM timing slip, **Alt+F** PIO B7 source, **Alt+C** visualiser cells,
+  **Alt+Q** quit.
 - Drop a disk image to boot it (Ctrl: put it in the next empty drive of B–D), several to fill A–D, a `.COM` to run
   it, a `.sym` for the visualiser, a `.rom` to boot from it.
 
@@ -230,13 +231,21 @@ behaviour comes from the Premium Plus model the Microbee Megademo was tuned with
 - **Status:** bit 7 is update ready, bit 6 light pen full, bit 5 vertical blanking (row ≥ R6).
 - **Light pen:** reading R16/R17 clears it. A dummy access to R31 tests the key at R18/R19 at the next blanking, then
   increments R18/R19.
-- **40 columns:** a short line (R0 + 1 ≤ 64, as in Hamburger Sam II's 54-character line) gives a 15.6 kHz line only
-  at 6.75 MHz. So by default the dot clock halves for such a line: 4 T a character. **Machine → 6545 dot clock**
-  forces 13.5 or 6.75 MHz. This rule is an inference; it hasn't been checked on hardware.
+- **40 columns:** a real Premium Plus runs the 6545 at 13.5 MHz until the program asks for the 40-column clock by
+  reading port 9 with A8 high (`IN A,(9)` with A = 1). That halves it to 6.75 MHz, 4 T a character, and it is the
+  default for the Premium Plus. A 40-column program that forgets to ask shows its picture four times on a real
+  machine (seen in Dec 2026), and does so here too. The other models guess instead: 6.75 MHz whenever R0 gives a
+  short line (R0 + 1 ≤ 64). **Machine → 6545 dot clock** picks port 9, the guess, or a fixed 13.5 or 6.75 MHz.
 
 **Video RAM waits:** a CPU access to the video window while a line's picture is being drawn (row < R6 and character
 < R1) waits until that line's horizontal blanking. Without the waits a program runs faster than on the real
 machine. Turn them off under **Machine** to compare.
+
+**Machine → Video RAM timing slip** (a test aid) adds a fraction of a T-state to every video RAM access. A real
+Premium Plus drifts when a program copies to video RAM during the picture, by an amount nobody has measured, so a
+program that does that and also times 6545 writes should be tried with some slip. **Machine → PIO B7 interrupt**
+picks what drives PIO B7: VSYNC (the Premium Plus default), the real-time clock's IRQ, or nothing. Some real
+Premium Plus boards give no VSYNC interrupt there.
 
 **Keyboard:** the 64 keys sit on MA4–MA9: key = row × 8 + column. The rows are `@ A–G`, `H–O`, `P–W`, `X Y Z [ \ ] ^
 DEL`, `0–7`, `8 9 : ; , - . /`, `ESC BS TAB LF RET LOCK BREAK SPACE`, `UP CTRL DOWN LEFT - - RIGHT SHIFT`. While port
@@ -370,7 +379,7 @@ for the real time), so runs repeat exactly.
 | `vramwait off` | no video RAM wait states |
 | `vramslip N` | N extra T on every video RAM access (default 0). A real Premium Plus drifts when a program copies to video RAM during the picture, by an amount nobody has measured; run anything that does that and also times 6545 writes with `vramslip 0.1` to `1` too |
 | `pb7 vsync\|rtc\|high` | what drives PIO B7 (after `model`): VSYNC (the Premium Plus default), the RTC's IRQ, or nothing. Some real Premium Plus boards give no VSYNC interrupt there, so test a game with `pb7 rtc` too |
-| `dotclock auto\|13.5\|6.75\|port` | the 6545 dot clock. `port`: 13.5 MHz until the program selects the 40-column clock (`IN A,(9)` with A = 1), as a real Premium Plus: a 40-column program that forgets it shows its picture four times there (seen on a real machine, Dec 2026) but looks right with `auto`. **Test 40-column programs with `port`** |
+| `dotclock auto\|port\|guess\|13.5\|6.75` | the 6545 dot clock. `port`: 13.5 MHz until the program selects the 40-column clock (`IN A,(9)` with A = 1), as a real Premium Plus: a 40-column program that forgets it shows its picture four times there (seen on a real machine, Dec 2026). `guess`: 6.75 MHz whenever R0 gives a 40-column line (the old default). `auto` (the default) is `port` on the Premium Plus and `guess` on the other models |
 | `colour off`, `halfint off` | no colour board; no half intensity on the mono output |
 | `mono green\|amber\|white`, `palette rgbi` | the mono monitor for screenshots; dark yellow instead of brown |
 | `sym FILE` | symbols, so addresses can be names in other commands |
@@ -423,7 +432,8 @@ for the real time), so runs repeat exactly.
 The GUI can check itself too: `uBonPC.exe GAME.DS8 --quit-after 20 --shot win.png [--view both] [--vis] [--type "game\r"]`
 runs the real window, captures it (and the visualiser window as `win_vis.png`) and exits without touching the
 settings. Other options: `--model ID`, `--frame monitor|picture|raster`, `--monitor amber`, `--disk2` / `--disk3` / `--disk4 FILE` (or `--diskb` / `--diskc` / `--diskd`; further disk files on the command line also fill B, C and D),
-`--scale N` (1, 1.5, 2, 3 or 4), `--fullscreen`, `--mute`, `--no-settings`, `--vispage raster` (the visualiser on its second page).
+`--scale N` (1, 1.5, 2, 3 or 4), `--fullscreen`, `--mute`, `--no-settings`, `--vispage raster` (the visualiser on its second page),
+`--dotclock auto|port|guess|13.5|6.75`, `--pb7 vsync|rtc|high`, `--vramslip N` (as the `ubemu` commands).
 
 ## Source
 

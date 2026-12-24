@@ -320,6 +320,29 @@ public sealed class BeeSdlFront
             case 'K': m.Fdc.Fast = !m.Fdc.Fast; ShowMessage(m.Fdc.Fast ? "Fast disk access (no rotational delay)" : "Real 300 rpm drive timing"); break;
             case 'W': m.VramWait = !m.VramWait; ShowMessage(m.VramWait ? "Video RAM wait states on" : "Video RAM wait states off (faster than the real machine)"); break;
             case 'C': vis.CellMode = (vis.CellMode + 1) % 3; ShowMessage("Visualiser screen cells: " + new[] { "writes", "PCG bank of each cell", "colours" }[vis.CellMode]); break;
+            case 'D':
+                {
+                    DotClock[] order = { DotClock.Auto, DotClock.Port9, DotClock.Guess, DotClock.Mhz13_5, DotClock.Mhz6_75 };
+                    m.Video.SetClock(order[(Array.IndexOf(order, m.Video.Clock) + 1) % order.Length]);
+                    ShowMessage("6545 dot clock: " + DotClockName(m.Video.Clock) + (m.Video.Clock == DotClock.Auto ? " (Premium Plus: port 9)" : ""));
+                }
+                break;
+            case 'V':
+                {
+                    double[] steps = { 0, 0.1, 0.25, 0.5, 1 };
+                    int i = 0; while (i < steps.Length && Math.Abs(steps[i] - m.VramSlip) > 0.001) i++;
+                    m.VramSlip = steps[(i + 1) % steps.Length];
+                    ShowMessage(m.VramSlip == 0 ? "Video RAM timing exact" : "Video RAM timing slip: +" + m.VramSlip.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " T per access (test aid)");
+                }
+                break;
+            case 'F':
+                {
+                    string[] order = { null, "vsync", "rtc", "pup" };
+                    string next = order[(Array.IndexOf(order, m.PioB7Override) + 1) % order.Length];
+                    Reconfigure(() => m.PioB7Override = next);
+                    ShowMessage("PIO B7: " + (next == null ? "as the model is wired (" + m.Model.PioB7 + ")" : next == "pup" ? "held high" : next.ToUpperInvariant()));
+                }
+                break;
             case 'Q': running = false; break;
         }
     }
@@ -338,7 +361,8 @@ public sealed class BeeSdlFront
         "Alt+M  next model   Alt+B  bezel in full screen   Alt+I  whole-pixel scaling   Alt+S  monitor shape\n" +
         "Alt+T  mono colour (green, amber, white)   Alt+H  half intensity   Alt+P  palette   Alt+R  frame\n" +
         "Alt+U  serial mouse (off, CTS, RX, clocked): click to capture, middle button to let go\n" +
-        "Alt+N  floppy sounds   Alt+K  fast disk   Alt+W  video RAM waits   Alt+C  visualiser cells   Alt+Q  quit\n\n" +
+        "Alt+N  floppy sounds   Alt+K  fast disk   Alt+W  video RAM waits   Alt+C  visualiser cells   Alt+Q  quit\n" +
+        "Alt+D  6545 dot clock (auto, port 9, guess, 13.5, 6.75)   Alt+V  video RAM timing slip   Alt+F  PIO B7 source\n\n" +
         "Drop a disk image on the window to boot it (with Ctrl held: put it in the next empty drive of B-D);\n" +
         "drop several to fill A-D; drop a .COM to run it, a .sym for the visualiser, a .rom to boot from it.\n" +
         "File dialogs need zenity or kdialog. Command-line options are the Windows version's (see README.md).";
@@ -685,12 +709,17 @@ public sealed class BeeSdlFront
             : "Power on: no boot ROM for " + m.Model.Name + " - see roms/roms.txt");
     }
 
+    static string DotClockName(DotClock c) { return c == DotClock.Port9 ? "port 9" : c == DotClock.Guess ? "guessed from R0" : c == DotClock.Mhz13_5 ? "13.5 MHz" : c == DotClock.Mhz6_75 ? "6.75 MHz" : "auto"; }
+
     string ConfigText()
     {
         string s = m.Model.Name;
         if (!m.HasRom) s += " (no boot ROM)";
         if (m.Colour != m.Model.Colour) s += m.Colour ? " + colour board" : ", no colour";
         if (!m.VramWait) s += ", no video waits";
+        if (m.VramSlip > 0) s += ", video RAM slip +" + m.VramSlip.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " T";
+        if (m.PioB7Override != null) s += ", PIO B7 = " + (m.PioB7Override == "pup" ? "held high" : m.PioB7Override.ToUpperInvariant());
+        if (m.Video.Clock != DotClock.Auto) s += ", dot clock " + DotClockName(m.Video.Clock);
         return s;
     }
 
@@ -850,6 +879,9 @@ public sealed class BeeSdlFront
             else if (a == "--vispage") { visOn = true; vis.Page = v.ToLowerInvariant().StartsWith("r") || v == "2" ? 1 : 0; i++; }
             else if (a == "--bezel") { bezelOn = v != "0" && v.ToLowerInvariant() != "off"; i++; }
             else if (a == "--disksound") m.DiskSnd.On = true;
+            else if (a == "--dotclock") { v = v.ToLowerInvariant(); m.Video.SetClock(v.StartsWith("p") ? DotClock.Port9 : v.StartsWith("g") ? DotClock.Guess : v.StartsWith("13") ? DotClock.Mhz13_5 : v.StartsWith("6") ? DotClock.Mhz6_75 : DotClock.Auto); i++; }
+            else if (a == "--pb7") { v = v.ToLowerInvariant(); if (v == "high") v = "pup"; m.PioB7Override = v == "vsync" || v == "rtc" || v == "pup" ? v : null; i++; }
+            else if (a == "--vramslip") { double sl; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out sl)) m.VramSlip = Math.Max(0, Math.Min(4, sl)); i++; }
             else if (a == "--mute") muteArg = true;
             else if (a == "--no-settings") { }
             else if (a == "--disk" || a == "--disk1") { startDisk[0] = Path.GetFullPath(v); i++; }
@@ -878,6 +910,8 @@ public sealed class BeeSdlFront
                     case "halfintensity": m.HalfIntensity = v == "1"; break;
                     case "vramwait": m.VramWait = v == "1"; break;
                     case "dotclock": m.Video.SetClock((DotClock)Enum.Parse(typeof(DotClock), v)); break;
+                    case "pb7": m.PioB7Override = v == "vsync" || v == "rtc" || v == "pup" ? v : null; break;
+                    case "vramslip": m.VramSlip = Math.Max(0, Math.Min(4, double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))); break;
                     case "view": view = (BeeMachine.View)Enum.Parse(typeof(BeeMachine.View), v); break;
                     case "frame": frameMode = (BeeMachine.Frame)Enum.Parse(typeof(BeeMachine.Frame), v); break;
                     case "mono": { int t = Array.IndexOf(BeeVideo.MonoNames, v); if (t >= 0) monoTint = t; } break;
@@ -912,7 +946,7 @@ public sealed class BeeSdlFront
         {
             File.WriteAllLines(iniPath, new[] {
                 "model=" + m.Model.Id, "colour=" + (m.Colour ? 1 : 0), "halfintensity=" + (m.HalfIntensity ? 1 : 0), "vramwait=" + (m.VramWait ? 1 : 0),
-                "dotclock=" + m.Video.Clock, "view=" + view, "frame=" + frameMode, "mono=" + BeeVideo.MonoNames[monoTint], "brown=" + (brown ? 1 : 0), "aspect=" + (aspect ? 1 : 0),
+                "dotclock=" + m.Video.Clock, "pb7=" + (m.PioB7Override ?? "model"), "vramslip=" + m.VramSlip.ToString(System.Globalization.CultureInfo.InvariantCulture), "view=" + view, "frame=" + frameMode, "mono=" + BeeVideo.MonoNames[monoTint], "brown=" + (brown ? 1 : 0), "aspect=" + (aspect ? 1 : 0),
                 "diskwriteback=" + (diskWriteBack ? 1 : 0), "fastdisk=" + (m.Fdc.Fast ? 1 : 0), "disksound=" + (m.DiskSnd.On ? 1 : 0), "mouse=" + BeeMouse.ModeNames[(int)m.Mouse.Mode], "mouseinvert=" + (m.Mouse.Invert ? 1 : 0), "scale=" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture), "integerscale=" + (integerScale ? 1 : 0), "bezel=" + (bezelOn ? 1 : 0), "fullscreen=" + (fullscreen ? 1 : 0),
                 "arrowsjoystick=" + (arrowsJoy ? 1 : 0), "muted=" + (muted ? 1 : 0), "visualiser=" + (visOn ? 1 : 0), "cells=" + vis.CellMode, "vispage=" + vis.Page,
                 "lastprogram=" + (lastProgram ?? ""), "lastcom=" + (lastWasCom ? 1 : 0), "lastdir=" + (lastDir ?? "") });

@@ -1004,7 +1004,7 @@ public sealed class BeeVis
         int y = Panel(y0, h, "Z80 PIO PINS", "1 FIELD, " + T.PioShownN + " SAMPLES");
         int n = T.PioShownN, tx = 82, tw = W - 4 - tx;
         int mon = b.Mode == 3 && b.IntEnable ? ~b.IntMask & b.Dir & 0xFF : 0;
-        string b7 = m.Model.PioB7 == "vsync" ? "B7 VSYNC" : m.Model.PioB7 == "rtc" ? "B7 RTC INT" : "B7 NET/INT";
+        string b7 = m.PioB7 == "vsync" ? "B7 VSYNC" : m.PioB7 == "rtc" ? "B7 RTC INT" : "B7 NET/INT";
         for (int bit = 0; bit < 8; bit++)
         {
             int ry = y + bit * 10, bb = bit;
@@ -1082,7 +1082,7 @@ public sealed class BeeVis
         string rate = rs == 0 || ((a >> 4) & 7) != 2 ? "OFF" : ((int)(65536.0 / (1 << (rs < 3 ? rs + 7 : rs)))) + " HZ";
         Text(5, y, "A " + H2(a) + "  B " + H2(b) + "  C " + H2(r.Ram[12]) + "  D " + H2(r.Ram[13]) + "   " + ((b & 4) != 0 ? "BINARY" : "BCD") + ((b & 2) != 0 ? " 24H" : " 12H"), TXT);
         Text(5, y + 9, "PERIODIC " + rate + ((b & 0x40) != 0 ? " PIE" : "") + ((b & 0x20) != 0 ? " AIE" : "") + ((b & 0x10) != 0 ? " UIE" : "") + "   IRQ " + (r.Irq ? "ON" : "OFF"), TXT);
-        Text(5, y + 18, "READS " + r.Reads + "  WRITES " + r.Writes + (m.Model.PioB7 == "rtc" ? "  IRQ -> PIO B7" : ""), DIM);
+        Text(5, y + 18, "READS " + r.Reads + "  WRITES " + r.Writes + (m.PioB7 == "rtc" ? "  IRQ -> PIO B7" : ""), DIM);
         return y0 + h;
     }
 
